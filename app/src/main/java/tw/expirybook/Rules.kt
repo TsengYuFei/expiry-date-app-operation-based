@@ -32,16 +32,6 @@ object Rules {
         add(Calendar.DAY_OF_MONTH, -item.days); set(Calendar.HOUR_OF_DAY, item.minute / 60); set(Calendar.MINUTE, item.minute % 60)
     }.timeInMillis
     fun token(item: Stuff) = "${item.expiry}/${item.days}/${item.minute}"
-    fun attentionExport(items: List<Stuff>, today: String = today()): String = items
-        .filter { it.status == 0 && expiryPhase(it.expiry,today) != 0 }
-        .sortedWith(compareBy<Stuff> { it.expiry }.thenBy { it.id })
-        .joinToString("\n") { item ->
-            fun singleLine(value: String) = value.replace(Regex("[\\r\\n]+"), " ")
-            "${singleLine(item.name)}-${roc(item.expiry)}-${singleLine(item.note)}"
-        }
-    fun filter(items: List<Stuff>, f: Filter) = items.filter {
-        it.status == f.status && (f.tag == null || f.tag in it.tags) &&
-            (it.name.contains(f.query.trim(), true) || it.note.contains(f.query.trim(), true)) &&
-            (f.from == null || it.expiry >= f.from) && (f.to == null || it.expiry <= f.to)
-    }.sortedWith(compareBy<Stuff> { it.expiry }.thenBy { it.id })
+    fun attentionExport(items: List<Stuff>, today: String = today()): String = buildAttentionExport(items,today)
+    fun filter(items: List<Stuff>, f: Filter) = applySearchFilters(items,f)
 }
