@@ -19,37 +19,68 @@ class RulesTest {
         assertEquals(25,TagStyles.colors.size); assertEquals(25,TagStyles.colors.map { it.second }.distinct().size)
         assertTrue(TagStyles.lightText(0xFF000000.toInt())); assertFalse(TagStyles.lightText(0xFFFFFFFF.toInt()))
     }
+    private val other = 1L
+    private val candy = 2L
+    private val fridge = 3L
+    private val drinks = 4L
     private val items=listOf(
-        Stuff(1,"巧克力","2026-09-01","2026-01-01",note="我的",tags=setOf(2)),
-        Stuff(2,"巧克力牛奶","2026-10-31","2026-01-01",tags=setOf(3)),
-        Stuff(3,"果凍","2027-01-25","2026-01-01",status=1,note="妹妹的",tags=setOf(3)),
-        Stuff(4,"糖果","2027-12-31","2026-01-01",note="我的",tags=setOf(2)),
-        Stuff(5,"巧克比","2026-09-30","2026-01-01",status=1,note="牛奶口味",tags=setOf(1)))
+        Stuff(1,"巧克力","2026-09-01","2026-01-01",note="我的",tags=setOf(fridge, other)),
+        Stuff(2,"巧克力牛奶","2026-10-31","2026-01-01",tags=setOf(candy, fridge)),
+        Stuff(3,"果凍","2027-01-25","2026-01-01",status=1,note="妹妹的",tags=setOf(candy, fridge, other)),
+        Stuff(4,"糖果","2027-12-31","2026-01-01",note="我的",tags=setOf(candy)),
+        Stuff(5,"巧克比","2026-09-30","2026-01-01",status=1,note="牛奶口味",tags=setOf(candy, other)))
     private fun check(expected: List<Long>,filter: Filter) = assertEquals(expected,Rules.filter(items,filter).map { it.id })
     @Test fun specificationSearchCases() {
         check(listOf(1,2),Filter(query="巧克力"))
         check(listOf(1,4),Filter(query="我的"))
         check(listOf(2),Filter(query="牛奶"))
         check(emptyList(),Filter(query="蘋果牛奶"))
-        check(listOf(2),Filter(tag=3))
-        check(listOf(1,4),Filter(tag=2))
         check(listOf(1,2,4),Filter())
-        check(emptyList(),Filter(tag=4))
         check(listOf(5,3),Filter(status=1))
         check(emptyList(),Filter(status=2))
         check(listOf(1,2),Filter(from="2026-09-01",to="2026-12-31"))
         check(listOf(4),Filter(from="2027-01-25"))
         check(emptyList(),Filter(to="2026-07-31"))
-        check(listOf(3),Filter(tag=3,status=1))
-        check(emptyList(),Filter(tag=1,from="2027-01-01"))
+        check(listOf(3),Filter(tagIds=setOf(fridge),status=1))
+        check(emptyList(),Filter(tagIds=setOf(other),from="2027-01-01"))
         check(listOf(5),Filter(query="牛奶",status=1,from="2026-01-25",to="2026-10-05"))
-        check(emptyList(),Filter(tag=2,to="2026-07-01"))
-        check(listOf(1,4),Filter(query="我的",tag=2,from="2026-09-01"))
-        check(emptyList(),Filter(query="牛奶",tag=3,status=1,from="2026-01-25",to="2026-10-05"))
+        check(emptyList(),Filter(tagIds=setOf(candy),to="2026-07-01"))
+        check(listOf(4),Filter(query="我的",tagIds=setOf(candy),from="2026-09-01"))
+        check(emptyList(),Filter(query="牛奶",tagIds=setOf(fridge),status=1,from="2026-01-25",to="2026-10-05"))
     }
-    @Test fun multipleTagsMatchAnySelectedSingleTag() {
-        val item=items[0].copy(tags=setOf(1,2,3))
-        for(tag in item.tags) assertEquals(listOf(item),Rules.filter(listOf(item),Filter(tag=tag)))
+    @Test fun combinedTagSpecificationCases() {
+        val withFridge = Filter().toggleTag(fridge)
+        check(listOf(1, 2), withFridge) // TC01
+
+        val withFridgeAndOther = withFridge.toggleTag(other)
+        check(listOf(1), withFridgeAndOther) // TC02
+        check(listOf(2), withFridge.toggleTag(candy)) // TC03
+
+        val remaining = withFridgeAndOther.toggleTag(fridge)
+        assertEquals(setOf(other), remaining.tagIds)
+        check(listOf(1), remaining) // TC04
+
+        val withCandy = Filter().toggleTag(candy)
+        check(listOf(1, 2, 4), withCandy.copy(tagIds = emptySet())) // TC05
+
+        val toggledOff = withCandy.toggleTag(candy)
+        assertTrue(toggledOff.tagIds.isEmpty())
+        check(listOf(1, 2, 4), toggledOff) // TC06
+
+        check(emptyList(), Filter().toggleTag(drinks)) // TC07
+    }
+    @Test fun combinedTagsIntersectWithTextStatusAndExpiryRange() {
+        val filter = Filter(
+            query = "妹妹",
+            tagIds = setOf(fridge, other),
+            status = 1,
+            from = "2027-01-25",
+            to = "2027-01-25"
+        )
+        check(listOf(3), filter)
+        check(emptyList(), filter.copy(query = "牛奶"))
+        check(emptyList(), filter.copy(status = 0))
+        check(emptyList(), filter.copy(to = null, from = "2027-01-26"))
     }
     @Test fun attentionExportIncludesTodayAndSevenDaysExcludesEightDaysAndInactive() {
         val today="2026-10-31"
