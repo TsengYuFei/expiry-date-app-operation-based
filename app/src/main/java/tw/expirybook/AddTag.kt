@@ -1,7 +1,8 @@
 package tw.expirybook
 
 import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
 
-internal fun Store.insertTag(v: ContentValues) {
-    v.put("sort_order", (tags().maxOfOrNull { it.order } ?: -1)+1); writableDatabase.insertOrThrow("Tag",null,v)
+internal fun insertTag(db: SQLiteDatabase, values: ContentValues) {
+    db.insertOrThrow("Tag", null, values)
 }

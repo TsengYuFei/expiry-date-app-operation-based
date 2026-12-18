@@ -4,12 +4,47 @@ import java.util.Calendar
 import java.util.GregorianCalendar
 import java.util.TimeZone
 
-data class Tag(val id: Long, val name: String, val icon: String, val color: Int, val order: Int)
+sealed interface TagListEntry {
+    val id: Long
+    val name: String
+    val icon: String
+    val color: Int
+}
+
+data class Tag(
+    override val id: Long, override val name: String, override val icon: String,
+    override val color: Int, val order: Int, val groupId: Long
+) : TagListEntry
+
+data class TagGroup(
+    override val id: Long, override val name: String, override val color: Int,
+    val allowsMultiple: Boolean, val order: Int
+) : TagListEntry {
+    override val icon get() = "標籤"
+}
+
 data class Stuff(val id: Long = 0, val name: String, val expiry: String, val created: String,
     val status: Int = 0, val note: String = "", val reminder: Boolean = false,
-    val days: Int = 3, val minute: Int = 540, val tags: Set<Long> = setOf(1L), val delivered: String? = null)
+    val days: Int = 3, val minute: Int = 540, val tags: Set<Long> = emptySet(), val delivered: String? = null)
 data class Filter(val query: String = "", val tag: Long? = null, val status: Int = 0,
-    val from: String? = null, val to: String? = null)
+    val from: String? = null, val to: String? = null, val tagIds: Set<Long> = emptySet())
+
+internal fun toggleItemTag(selected: MutableSet<Long>, id: Long, siblings: List<Tag>, allowsMultiple: Boolean) {
+    if (selected.remove(id)) return
+    if (!allowsMultiple) selected.removeAll(siblings.map { it.id }.toSet())
+    selected.add(id)
+}
+
+internal fun allowedItemTags(selected: Set<Long>, tags: List<Tag>, groups: List<TagGroup>): Set<Long> {
+    val byGroup = tags.filter { it.id in selected }.groupBy { it.groupId }
+    return buildSet {
+        for (group in groups) {
+            val matches = byGroup[group.id].orEmpty()
+            if (group.allowsMultiple) addAll(matches.map { it.id })
+            else matches.minOfOrNull { it.id }?.let { add(it) }
+        }
+    }
+}
 
 object Rules {
     const val soonDays=7

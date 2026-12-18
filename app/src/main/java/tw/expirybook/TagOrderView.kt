@@ -10,7 +10,7 @@ import androidx.recyclerview.widget.*
 import kotlin.math.*
 
 /** Stable rows, continuous insertion animation and native edge scrolling while dragging. */
-class TagOrderView @JvmOverloads constructor(context: Context, tags: List<Tag> = emptyList(), private val edit: (Tag)->Unit = {},
+class TagOrderView @JvmOverloads constructor(context: Context, tags: List<TagListEntry> = emptyList(), private val edit: (TagListEntry)->Unit = {},
     private val changed: ()->Unit = {}) : RecyclerView(context) {
     private val order=tags.toMutableList()
     val orderedIds: List<Long> get()=order.map { it.id }
@@ -119,7 +119,9 @@ class TagOrderView @JvmOverloads constructor(context: Context, tags: List<Tag> =
             val r=itemView as LinearLayout
             r.addView(ordinal,LinearLayout.LayoutParams(dp(23),-2)); r.addView(symbol,LinearLayout.LayoutParams(dp(32),dp(40)))
             r.addView(title,LinearLayout.LayoutParams(0,-2,1f)); r.addView(editButton); r.addView(handle)
-            editButton.setOnClickListener { val p=bindingAdapterPosition; if(p!=NO_POSITION) edit(order[p]) }
+            val open = View.OnClickListener { val p=bindingAdapterPosition; if(p!=NO_POSITION) edit(order[p]) }
+            editButton.setOnClickListener(open)
+            itemView.setOnClickListener(open)
             handle.setOnClickListener { options(this,handle) }
             handle.setOnLongClickListener { if(bindingAdapterPosition!=NO_POSITION) touch.startDrag(this); true }
             itemView.accessibilityDelegate=object: View.AccessibilityDelegate() {
@@ -136,11 +138,13 @@ class TagOrderView @JvmOverloads constructor(context: Context, tags: List<Tag> =
                 }
             }
         }
-        fun bind(tag: Tag,position: Int) {
+        fun bind(tag: TagListEntry,position: Int) {
             ordinal.text=String.format(java.util.Locale.TAIWAN,"%02d",position+1); title.text=tag.name
             symbol.setImageDrawable(LineIcon(tag.icon,labelColor,dp(22))); symbol.background=GradientDrawable().apply { setColor(AtelierPalette.tint(tag.color,.45f)); cornerRadius=dp(20).toFloat() }; symbol.setPadding(dp(5),dp(7),dp(5),dp(7))
-            editButton.visibility=if(tag.id==1L) View.INVISIBLE else View.VISIBLE
-            editButton.isEnabled=tag.id!=1L; editButton.isClickable=tag.id!=1L
+            val isGroup = tag is TagGroup
+            editButton.setImageDrawable(LineIcon(if (isGroup) "arrow" else "edit", labelColor, dp(21)))
+            editButton.contentDescription = if (isGroup) "開啟群組 ${tag.name}" else "編輯 ${tag.name}"
+            if (android.os.Build.VERSION.SDK_INT >= 26) editButton.tooltipText = editButton.contentDescription
             handle.contentDescription="排序選項 ${tag.name}"; if(android.os.Build.VERSION.SDK_INT>=26) handle.tooltipText="點選移動／長按拖曳"
             itemView.contentDescription="${tag.name}，第 ${position+1} 位"; itemView.background=tile(tag.id==draggingId)
         }

@@ -13,6 +13,10 @@ class MainActivity : Activity() {
     internal lateinit var store: Store
     internal lateinit var root: LinearLayout
     internal var filter=Filter()
+    internal val selectedFilterTags = mutableSetOf<Long>()
+    internal var focusedFilterGroup: Long? = null
+    internal var expandedFilterGroup: Long? = null
+    internal var wholeFilterGroup: Long? = null
     private var page="home"
     internal var opened=0L
     internal var captureDraft: (() -> Bundle)?=null
@@ -25,20 +29,30 @@ class MainActivity : Activity() {
     internal val border=AtelierPalette.line
     internal val rust=AtelierPalette.rose
     internal var tagDraft: LongArray?=null
+    internal var groupOrderDraft: LongArray? = null
+    internal var managedGroupId: Long? = null
     internal var tagOrder: TagOrderView?=null
-    internal var tagSavedIds=emptyList<Long>()
+    internal var savedOrderIds = emptyList<Long>()
     internal lateinit var pageScroll: ScrollView
     internal lateinit var headerBar: LinearLayout
-    internal val colors=TagStyles.colors
     internal val icons=TagStyles.icons
     private val handler=Handler(Looper.getMainLooper())
     private var shownDate=Rules.today()
     private val dateRefresh=object: Runnable { override fun run() { if(page=="home" && shownDate!=Rules.today()) { shownDate=Rules.today(); home() }; handler.postDelayed(this,60000) } }
     override fun onCreate(state: Bundle?) {
         super.onCreate(state); store=Store(this)
-        if(state!=null) filter=Filter(state.getString("query", ""),state.getLong("tag",-1).takeIf { it>=0 },state.getInt("status"),state.getString("from"),state.getString("to"))
+        if (state != null) {
+            filter = Filter(query = state.getString("query", ""), status = state.getInt("status"),
+                from = state.getString("from"), to = state.getString("to"))
+            state.getLongArray("filterTags")?.let { selectedFilterTags.addAll(it.toList()) }
+            focusedFilterGroup = state.getLong("focusedFilterGroup").takeIf { it != 0L }
+            expandedFilterGroup = state.getLong("expandedFilterGroup").takeIf { it != 0L }
+            wholeFilterGroup = state.getLong("wholeFilterGroup").takeIf { it != 0L }
+            managedGroupId = state.getLong("managedGroup").takeIf { it != 0L }
+            tagDraft = state.getLongArray("tagDraft")
+            groupOrderDraft = state.getLongArray("groupOrderDraft")
+        }
         if(Build.VERSION.SDK_INT>=33) onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { navigateBack() }
-        tagDraft=state?.getLongArray("tagDraft")
         home()
         if(state==null) openIntent(intent) else {
             val id=state.getLong("opened",0)
@@ -48,6 +62,8 @@ class MainActivity : Activity() {
                 "settings" -> settingsMenu()
                 "notifications" -> notifications(state.getBundle("draft"))
                 "tags" -> tagsPage()
+                "tagGroup" -> managedGroupId?.let { groupPage(it) } ?: tagsPage()
+                "groupEdit" -> groupEditor(store.tagGroups().find { it.id == id }, state.getBundle("draft"))
                 "tagEdit" -> tagEditor(store.tags().find { it.id==id },state.getBundle("draft"))
                 "date" -> dateFilter()
             }
@@ -56,21 +72,45 @@ class MainActivity : Activity() {
     override fun onResume() { super.onResume(); Reminders.refresh(this); handler.postDelayed(dateRefresh,60000) }
     override fun onPause() { super.onPause(); handler.removeCallbacks(dateRefresh) }
     override fun onDestroy() { store.close(); super.onDestroy() }
-    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); if(page=="tags") tagDraft=tagOrder?.orderedIds?.toLongArray(); out.putLongArray("tagDraft",tagDraft); out.putString("query",filter.query); out.putLong("tag",filter.tag ?: -1); out.putInt("status",filter.status); out.putString("from",filter.from); out.putString("to",filter.to); out.putString("page",page); out.putLong("opened",opened); out.putBundle("draft",captureDraft?.invoke()) }
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putLongArray("tagDraft", tagDraft)
+        out.putLongArray("groupOrderDraft", groupOrderDraft)
+        out.putLong("managedGroup", managedGroupId ?: 0L)
+        out.putString("query", filter.query)
+        out.putLongArray("filterTags", selectedFilterTags.toLongArray())
+        out.putLong("focusedFilterGroup", focusedFilterGroup ?: 0L)
+        out.putLong("expandedFilterGroup", expandedFilterGroup ?: 0L)
+        out.putLong("wholeFilterGroup", wholeFilterGroup ?: 0L)
+        out.putInt("status", filter.status)
+        out.putString("from", filter.from)
+        out.putString("to", filter.to)
+        out.putString("page", page)
+        out.putLong("opened", opened)
+        out.putBundle("draft", captureDraft?.invoke())
+    }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); openIntent(intent) }
     private fun openIntent(intent: Intent) { val id=intent.getLongExtra("item",0); if(id!=0L && store.items().any { it.id==id }) detail(id) }
     // API 33+ uses the native OnBackInvokedDispatcher registered above; this handles API 24–32.
     @android.annotation.SuppressLint("GestureBackNavigation")
     @Deprecated("Platform back compatibility") override fun onBackPressed() { navigateBack() }
     internal fun navigateBack() {
-        when(page) { "home" -> finish(); "edit" -> confirm("放棄尚未儲存的修改？") { if(opened==0L) home() else detail(opened) }; "tags" -> leaveTags(); "notifications" -> settingsMenu(); "tagEdit" -> confirm("放棄尚未儲存的修改？") { tagsPage() }; else -> home() }
+        when (page) {
+            "home" -> finish()
+            "edit" -> confirm("放棄尚未儲存的修改？") { if (opened == 0L) home() else detail(opened) }
+            "tags", "tagGroup" -> leaveTags()
+            "notifications" -> settingsMenu()
+            "tagEdit" -> confirm("放棄尚未儲存的修改？") { managedGroupId?.let { groupPage(it) } ?: tagsPage() }
+            "groupEdit" -> confirm("放棄尚未儲存的修改？") { leaveGroupEditor() }
+            else -> home()
+        }
     }
     internal fun dp(n: Int)=(n*resources.displayMetrics.density).toInt()
     internal fun text(value: String,size: Float=16f,bold: Boolean=false)=TextView(this).apply { text=value; textSize=size; setTextColor(ink); typeface=Typeface.create(if(bold) "sans-serif-medium" else "sans-serif",Typeface.NORMAL); setPadding(0,dp(5),0,dp(5)); includeFontPadding=false }
     internal fun shape(color: Int,radius: Int=10,stroke: Int?=null)=GradientDrawable().apply { setColor(color); cornerRadius=dp(radius).toFloat(); if(stroke!=null) setStroke(dp(1),stroke) }
     internal fun wash(color: Int,amount: Float=.2f)=AtelierPalette.tint(color,amount)
     internal fun pigment(color: Int)=AtelierPalette.pigment(color)
-    private fun onColor(color: Int)=if(TagStyles.lightText(color)) Color.WHITE else ink
+    internal fun onColor(color: Int) = if (TagStyles.lightText(color)) Color.WHITE else Color.BLACK
     internal fun panel(fill: Int=paper,edge: Int?=null)=GreenPanelDrawable(resources.displayMetrics.density,fill,edge)
     internal fun rule(body: LinearLayout) { body.addView(View(this).apply { background=GreenPanelDrawable(resources.displayMetrics.density,Color.TRANSPARENT,divider=true); importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO },LinearLayout.LayoutParams(-1,dp(12))) }
     internal fun glyph(name: String,color: Int=ink,size: Int=22)=LineIcon(name,color,dp(size))
@@ -131,19 +171,50 @@ class MainActivity : Activity() {
     internal fun attempt(block: ()->Unit) { try { block() } catch(e: IllegalArgumentException) { toast(e.message ?: "資料有誤") } }
     internal fun confirm(title: String,positive: String="確定",action: ()->Unit) { AlertDialog.Builder(this).setTitle(title).setNegativeButton("取消",null).setPositiveButton(positive) { _,_->action() }.show() }
     internal fun saveAction(block: ()->Unit) { attempt { block(); Reminders.refresh(this) } }
-    private fun tagText(tag: Tag)=tag.name
-    internal fun tagChip(tag: Tag,selected: Boolean=false,action: ()->Unit): Button = button(tag.name,action).apply {
-        val foreground=if(selected) Color.WHITE else ink
-        setTextColor(foreground); textSize=12f; isSelected=selected
-        setCompoundDrawablesRelativeWithIntrinsicBounds(glyph(tag.icon,if(selected) Color.WHITE else tag.color,16),null,glyph(if(selected) "check" else "plus",foreground,15),null); compoundDrawablePadding=dp(6)
-        background=shape(if(selected) green else paper,12,if(selected) green else border)
-        minHeight=dp(48); minimumHeight=dp(48); setPadding(dp(10),dp(7),dp(10),dp(7)); minWidth=0; minimumWidth=0
-        contentDescription="標籤 ${tag.name} ${if(selected) "已選取" else "未選取"}"
-        accessibilityDelegate=object: View.AccessibilityDelegate() { override fun onInitializeAccessibilityNodeInfo(host: View,info: android.view.accessibility.AccessibilityNodeInfo) { super.onInitializeAccessibilityNodeInfo(host,info); info.isCheckable=true; info.isChecked=selected } }
+    private fun tagChip(tag: Tag, selected: Boolean, action: (() -> Unit)?): TextView {
+        val foreground = if (selected) onColor(tag.color) else ink
+        val chip = if (action == null) text(tag.name, 12f) else button(tag.name, action)
+        val marker = action?.let { glyph(if (selected) "check" else "plus", foreground, 15) }
+        return chip.apply {
+            setTextColor(foreground)
+            textSize = 12f
+            isSelected = selected
+            gravity = Gravity.CENTER
+            setCompoundDrawablesRelativeWithIntrinsicBounds(
+                glyph(tag.icon, if (selected) foreground else tag.color, 16), null, marker, null
+            )
+            compoundDrawablePadding = dp(6)
+            background = shape(if (selected) tag.color else wash(tag.color, .12f), 12, if (selected) tag.color else border)
+            minimumHeight = dp(48)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            minWidth = 0
+            minimumWidth = 0
+            if (action != null) {
+                contentDescription = "標籤 ${tag.name} ${if (selected) "已選取" else "未選取"}"
+                accessibilityDelegate = object : View.AccessibilityDelegate() {
+                    override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.isCheckable = true
+                        info.isChecked = selected
+                    }
+                }
+            }
+        }
     }
-    internal fun chips(tags: List<Tag>,selected: Set<Long>,change: (Long)->Unit): LinearLayout {
-        val wrap=column()
-        tags.chunked(2).forEach { group -> val r=row(); group.forEach { t -> r.addView(tagChip(t,t.id in selected) { change(t.id) },LinearLayout.LayoutParams(0,-2,1f).apply { setMargins(0,dp(4),dp(6),dp(4)) }) }; if(group.size<2) r.addView(View(this),LinearLayout.LayoutParams(0,1,(2-group.size).toFloat())); wrap.addView(r) }; return wrap
+    internal fun chips(tags: List<Tag>, selected: Set<Long> = emptySet(), change: ((Long) -> Unit)? = null): LinearLayout {
+        val wrap = column()
+        for (entries in tags.chunked(2)) {
+            val row = row()
+            for (tag in entries) {
+                val action: (() -> Unit)? = if (change == null) null else { { change(tag.id) } }
+                row.addView(tagChip(tag, tag.id in selected, action), LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    setMargins(0, dp(4), dp(6), dp(4))
+                })
+            }
+            if (entries.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            wrap.addView(row)
+        }
+        return wrap
     }
     @Deprecated("Platform Activity result compatibility")
     override fun onActivityResult(requestCode: Int,resultCode: Int,data: Intent?) {

@@ -44,7 +44,7 @@ internal fun MainActivity.home() {
             val fg=stateColor
             val entry=column().apply { background=panel(paper,border); setPadding(dp(12),dp(10),dp(12),dp(2)); isClickable=true; setOnClickListener { detail(item.id) }; contentDescription="${item.name}，${Rules.expiryText(item.expiry)}，查看資訊" }
             val main=row().apply { gravity=Gravity.TOP; isBaselineAligned=false }
-            val tags=allTags.filter { it.id in item.tags }; val cover=tags.firstOrNull { it.id!=1L } ?: tags.firstOrNull()
+            val tags=allTags.filter { it.id in item.tags }; val cover=tags.firstOrNull()
             main.addView(ImageView(this).apply { background=shape(wash(cover?.color ?: green,.15f),12); setImageDrawable(glyph(cover?.icon ?: "日用品",cover?.color ?: green,23)); setPadding(dp(10),dp(10),dp(10),dp(10)); importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO },LinearLayout.LayoutParams(dp(44),dp(44)).apply { rightMargin=dp(10); topMargin=dp(3) })
             val info=column()
             info.addView(text(item.name,16f,true).apply { setPadding(0,0,0,dp(5)) })
@@ -74,6 +74,6 @@ internal fun Store.readItems(): List<Stuff> {
     val links = mutableMapOf<Long,MutableSet<Long>>()
     readableDatabase.rawQuery("SELECT stuff,tag FROM Stuff_Tag", null).use { c -> while(c.moveToNext()) links.getOrPut(c.getLong(0)){mutableSetOf()}.add(c.getLong(1)) }
     return readableDatabase.rawQuery("SELECT id,name,expiryDate,createDate,status,note,reminder,reminder_days,reminder_minute,delivered FROM Stuff",null).use { c ->
-        buildList { while(c.moveToNext()) add(Stuff(c.getLong(0),c.getString(1),c.getString(2),c.getString(3),c.getInt(4),c.getString(5),c.getInt(6)==1,c.getInt(7),c.getInt(8),links[c.getLong(0)]?.toSet() ?: setOf(1L),c.getString(9))) }
+        buildList { while(c.moveToNext()) add(Stuff(c.getLong(0),c.getString(1),c.getString(2),c.getString(3),c.getInt(4),c.getString(5),c.getInt(6)==1,c.getInt(7),c.getInt(8),links[c.getLong(0)]?.toSet().orEmpty(),c.getString(9))) }
     }
 }

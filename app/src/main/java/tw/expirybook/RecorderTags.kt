@@ -1,7 +1,21 @@
 package tw.expirybook
 
-internal fun MainActivity.reorderTags() {
-    tagOrder?.let { store.reorder(it.orderedIds) }; tagDraft=null; toast("排序已儲存"); tagsPage()
+internal fun Store.writeTagOrder(groupId: Long, ids: List<Long>) {
+    transaction { db ->
+        val expected = tags().filter { it.groupId == groupId }.map { it.id }
+        require(ids.size == expected.size && ids.toSet() == expected.toSet())
+        ids.forEachIndexed { index, id ->
+            db.execSQL("UPDATE Tag SET sort_order=? WHERE id=?", arrayOf<Any>(index, id))
+        }
+    }
 }
 
-internal fun Store.writeTagOrder(ids: List<Long>) { require(ids.toSet()==tags().map { it.id }.toSet() && ids.distinct().size==ids.size); transaction { db -> ids.forEachIndexed { n,id -> db.execSQL("UPDATE Tag SET sort_order=? WHERE id=?",arrayOf<Any>(n,id)) } } }
+internal fun Store.writeGroupOrder(ids: List<Long>) {
+    transaction { db ->
+        val expected = tagGroups().map { it.id }
+        require(ids.size == expected.size && ids.toSet() == expected.toSet())
+        ids.forEachIndexed { index, id ->
+            db.execSQL("UPDATE Tag_Group SET sort_order=? WHERE id=?", arrayOf<Any>(index, id))
+        }
+    }
+}

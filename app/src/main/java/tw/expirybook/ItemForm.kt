@@ -31,9 +31,39 @@ internal fun MainActivity.edit(item: Stuff?,draft: Bundle?=null) {
     val date=button(Rules.roc(expiry)) {}.apply { contentDescription="有效期限"; textSize=20f; background=shape(surface,8,border); setCompoundDrawablesRelativeWithIntrinsicBounds(glyph("calendar",ink,20),null,null,null); compoundDrawablePadding=dp(18); gravity=Gravity.CENTER_VERTICAL or Gravity.START; layoutParams=LinearLayout.LayoutParams(-1,dp(64)).apply { topMargin=dp(8); bottomMargin=dp(12) } }
     date.setOnClickListener { pickDate(expiry) { expiry=it; date.text=Rules.roc(it) } }; body.addView(date)
     section(body,"分類")
-    val selected=(draft?.getLongArray("tags")?.toSet() ?: item?.tags ?: setOf(1L)).toMutableSet()
+    val groups = store.tagGroups()
+    val tags = store.tags()
+    val byGroup = tags.groupBy { it.groupId }
+    val selected = allowedItemTags(draft?.getLongArray("tags")?.toSet() ?: item?.tags.orEmpty(), tags, groups).toMutableSet()
+    val expandedGroups = draft?.getLongArray("expandedGroups")?.toMutableSet() ?: mutableSetOf()
     val tagArea=column(); body.addView(tagArea)
-    fun drawTags() { tagArea.removeAllViews(); tagArea.addView(chips(store.tags(),selected) { if(!selected.add(it)) selected.remove(it); drawTags() }) }; drawTags()
+    fun drawTags() {
+        tagArea.removeAllViews()
+        for (group in groups) {
+            val siblings = byGroup[group.id].orEmpty()
+            val selectedCount = siblings.count { it.id in selected }
+            val isExpanded = group.id in expandedGroups
+            val label = if (selectedCount == 0) group.name else "${group.name}（$selectedCount）"
+            tagArea.addView(button(label) {
+                if (!expandedGroups.add(group.id)) expandedGroups.remove(group.id)
+                drawTags()
+            }.apply {
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                background = shape(if (selectedCount > 0) wash(group.color) else paper, 12, border)
+                contentDescription = "${group.name}，${if (isExpanded) "收合標籤" else "展開標籤"}，已選 $selectedCount 個"
+                val arrow = if (isExpanded) null else glyph("arrow", muted, 16)
+                setCompoundDrawablesRelativeWithIntrinsicBounds(glyph(group.icon, group.color, 18), null, arrow, null)
+                compoundDrawablePadding = dp(8)
+            }, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(5) })
+            if (isExpanded) {
+                tagArea.addView(chips(siblings, selected) { id ->
+                    toggleItemTag(selected, id, siblings, group.allowsMultiple)
+                    drawTags()
+                })
+            }
+        }
+    }
+    drawTags()
     section(body,"備註"); val note=field("備註",draft?.getString("note") ?: item?.note ?: "",true); body.addView(note)
     val enabled=itemReminderSwitch(body,item,draft)
     var days=draft?.getInt("days") ?: item?.days ?: store.setting("days").toInt()
@@ -48,7 +78,7 @@ internal fun MainActivity.edit(item: Stuff?,draft: Bundle?=null) {
         val id=store.save(next); toast(if(item==null) "成功新增物品" else "修改成功")
         if(enabled.isChecked && store.enabled) requestNotifications(); detail(id)
     } }
-    captureDraft={ Bundle().apply { putString("name",name.text.toString()); putString("expiry",expiry); putString("note",note.text.toString()); putBoolean("reminder",enabled.isChecked); putInt("days",days); putInt("minute",minute); putLongArray("tags",selected.toLongArray()) } }
+    captureDraft={ Bundle().apply { putString("name",name.text.toString()); putString("expiry",expiry); putString("note",note.text.toString()); putBoolean("reminder",enabled.isChecked); putInt("days",days); putInt("minute",minute); putLongArray("tags",selected.toLongArray()); putLongArray("expandedGroups", expandedGroups.toLongArray()) } }
 }
 
 internal fun Store.saveItem(item: Stuff): Long {
@@ -66,7 +96,9 @@ internal fun Store.saveItem(item: Stuff): Long {
         }
         if(id==0L) id=insertItem(db,v) else updateItem(db,v,id)
         db.delete("Stuff_Tag","stuff=?",arrayOf(id.toString()))
-        item.tags.ifEmpty { setOf(1L) }.forEach { tag -> db.execSQL("INSERT INTO Stuff_Tag(stuff,tag) VALUES(?,?)",arrayOf(id,tag)) }
+        allowedItemTags(item.tags, tags(), tagGroups()).forEach { tag ->
+            db.execSQL("INSERT INTO Stuff_Tag(stuff,tag) VALUES(?,?)", arrayOf(id, tag))
+        }
     }
     return id
 }

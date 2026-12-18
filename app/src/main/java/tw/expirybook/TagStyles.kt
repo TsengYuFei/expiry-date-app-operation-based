@@ -1,6 +1,9 @@
 package tw.expirybook
 
+import android.graphics.Color
+
 object TagStyles {
+    const val defaultGroupColor = -10053242
     val icons=listOf("標籤","糖果","飲料","餅乾","冰箱","水果","藥品","保養","日用品",
         "蔬菜","肉類","魚類","雞蛋","麵包","乳製品","咖啡","茶葉","罐頭","調味料","冷凍","清潔","衣物","寵物","文具","票券")
     val colors=listOf("白色" to "#FFFFFF", "石墨" to "#404040", "灰色" to "#A6A6A6", "深藍" to "#203864", "藍色" to "#4472C4",
@@ -8,6 +11,21 @@ object TagStyles {
         "粉紅色" to "#FF66A3", "珊瑚" to "#FF6F61", "磚紅" to "#A63D40", "蜜桃" to "#F4B183", "杏色" to "#FFE699",
         "萊姆" to "#92D050", "橄欖" to "#808000", "松綠" to "#008050", "薄荷" to "#66CC99", "青色" to "#008C95",
         "湖水" to "#00B0F0", "靛藍" to "#3F51B5", "薰衣草" to "#B4A7D6", "玫瑰" to "#C0508B", "棕色" to "#996633")
+
+    fun groupPalette(): List<Pair<String, Int>> =
+        listOf("預設" to defaultGroupColor) + colors.map { (name, hex) -> name to Color.parseColor(hex) }
+
+    fun shades(base: Int): List<Pair<String, Int>> {
+        val hueName = if (base == defaultGroupColor) "綠色" else groupPalette().find { it.second == base }?.first ?: "主色"
+        return listOf(
+            "極淺${hueName}" to AtelierPalette.mix(base, Color.WHITE, .20f),
+            "淺${hueName}" to AtelierPalette.mix(base, Color.WHITE, .55f),
+            hueName to base,
+            "深${hueName}" to AtelierPalette.mix(base, Color.BLACK, .70f),
+            "極深${hueName}" to AtelierPalette.mix(base, Color.BLACK, .40f)
+        ).distinctBy { it.second }
+    }
+
     fun lightText(color: Int): Boolean {
         fun linear(channel: Int): Double { val v=channel/255.0; return if(v<=.04045) v/12.92 else Math.pow((v+.055)/1.055,2.4) }
         val luminance=.2126*linear((color shr 16) and 255)+.7152*linear((color shr 8) and 255)+.0722*linear(color and 255)

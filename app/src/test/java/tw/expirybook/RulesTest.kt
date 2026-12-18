@@ -51,6 +51,47 @@ class RulesTest {
         val item=items[0].copy(tags=setOf(1,2,3))
         for(tag in item.tags) assertEquals(listOf(item),Rules.filter(listOf(item),Filter(tag=tag)))
     }
+
+    @Test fun groupAndTagFiltersUseTheSelectedTagsAcrossGroups() {
+        val active = listOf(
+            items[0].copy(tags = setOf(2, 5, 8)), // 糖果、堅果、冷凍庫
+            items[1].copy(tags = setOf(6)), // 冰箱
+            items[2].copy(status = 0, tags = setOf(6, 4)), // 冰箱、布丁
+            items[3].copy(tags = setOf(2)), // 糖果
+            items[4].copy(status = 0, tags = setOf(3, 7)), // 餅乾、茶几
+            Stuff(6, "無標籤", "2027-02-01", "2026-01-01")
+        )
+        fun matches(vararg tags: Long) = Rules.filter(active, Filter(tagIds = tags.toSet())).map { it.id }.toSet()
+        assertEquals(setOf(1L, 2L, 3L, 5L), matches(6, 7, 8, 9))
+        assertEquals(setOf(1L, 4L), matches(2))
+        assertEquals(setOf(1L, 2L, 3L, 4L), matches(2, 4, 6))
+        assertEquals(setOf(1L, 3L, 4L, 5L), matches(2, 3, 4, 5))
+        assertEquals(setOf(1L), matches(8))
+        assertEquals(active.map { it.id }.toSet(), matches())
+        assertTrue(matches(9).isEmpty())
+    }
+
+    @Test fun itemTagSelectionReplacesOnlyTagsInSingleSelectGroups() {
+        val snacks = TagGroup(1, "零食", 0, false, 0)
+        val other = TagGroup(2, "位置", 0, true, 1)
+        val candy = Tag(4, "糖果", "糖果", 0, 0, snacks.id)
+        val cookie = Tag(3, "餅乾", "餅乾", 0, 1, snacks.id)
+        val drawer = Tag(5, "抽屜", "標籤", 0, 0, other.id)
+        val siblings = listOf(candy, cookie)
+        val tags = siblings + drawer
+        val groups = listOf(snacks, other)
+        val selected = mutableSetOf(drawer.id, candy.id)
+
+        toggleItemTag(selected, cookie.id, siblings, snacks.allowsMultiple)
+        assertEquals(setOf(drawer.id, cookie.id), selected)
+        toggleItemTag(selected, cookie.id, siblings, snacks.allowsMultiple)
+        assertEquals(setOf(drawer.id), selected)
+        toggleItemTag(selected, candy.id, siblings, true)
+        toggleItemTag(selected, cookie.id, siblings, true)
+        assertEquals(setOf(drawer.id, candy.id, cookie.id), selected)
+        assertEquals(setOf(drawer.id, cookie.id), allowedItemTags(selected, tags, groups))
+        assertTrue(allowedItemTags(emptySet(), tags, groups).isEmpty())
+    }
     @Test fun attentionExportIncludesTodayAndSevenDaysExcludesEightDaysAndInactive() {
         val today="2026-10-31"
         val expired=Stuff(1,"牛奶","2026-10-01",today,note="第一行\r\n第二行")

@@ -1,8 +1,25 @@
 package tw.expirybook
 
-internal fun MainActivity.deleteTag(tag: Tag) { confirm("刪除「${tag.name}」？沒有其他標籤的物品會改為「其他」。","刪除") { store.deleteTag(tag.id); toast("刪除成功"); tagsPage() } }
+internal fun MainActivity.deleteTag(tag: Tag) = attempt {
+    requireOtherTagInGroup(tag, store.tags())
+    confirm("刪除「${tag.name}」？也會移除此標籤與物品的關聯。", "刪除") {
+        attempt {
+            store.deleteTag(tag.id)
+            toast("刪除成功")
+            groupPage(tag.groupId)
+        }
+    }
+}
 
-internal fun Store.removeTag(id: Long) { require(id!=1L); transaction { db ->
-    db.delete("Tag","id=?",arrayOf(id.toString()))
-    db.execSQL("INSERT INTO Stuff_Tag(stuff,tag) SELECT id,1 FROM Stuff WHERE NOT EXISTS(SELECT 1 FROM Stuff_Tag WHERE stuff=Stuff.id)")
-} }
+internal fun requireOtherTagInGroup(tag: Tag, tags: List<Tag>) {
+    require(tags.any { it.groupId == tag.groupId && it.id != tag.id }) { "不可刪除群組中唯一的標籤" }
+}
+
+internal fun Store.removeTag(id: Long) {
+    transaction { db ->
+        val tags = tags()
+        val tag = tags.find { it.id == id } ?: return@transaction
+        requireOtherTagInGroup(tag, tags)
+        db.delete("Tag", "id=?", arrayOf(id.toString()))
+    }
+}
