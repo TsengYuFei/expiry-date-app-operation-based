@@ -8,8 +8,11 @@ data class Tag(val id: Long, val name: String, val icon: String, val color: Int,
 data class Stuff(val id: Long = 0, val name: String, val expiry: String, val created: String,
     val status: Int = 0, val note: String = "", val reminder: Boolean = false,
     val days: Int = 3, val minute: Int = 540, val tags: Set<Long> = setOf(1L), val delivered: String? = null)
-data class Filter(val query: String = "", val tag: Long? = null, val status: Int = 0,
-    val from: String? = null, val to: String? = null)
+data class Filter(val query: String = "", val tagIds: Set<Long> = emptySet(), val status: Int = 0,
+    val from: String? = null, val to: String? = null) {
+    fun toggleTag(id: Long): Filter = copy(tagIds = if (id in tagIds) tagIds - id else tagIds + id)
+    fun withOnlyTag(id: Long): Filter = copy(tagIds = setOf(id))
+}
 
 object Rules {
     const val soonDays=7

@@ -1,16 +1,53 @@
 package tw.expirybook
 
 import android.graphics.Color
-import android.widget.*
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
 
-internal fun MainActivity.filterByTag(content: LinearLayout): List<Tag> {
-    val allTags=store.tags(); if(filter.tag!=null && allTags.none { it.id==filter.tag }) filter=filter.copy(tag=null)
-    val categories=row().apply { setPadding(0,dp(10),0,dp(8)) }
-    val all=button("全部") { filter=filter.copy(tag=null); home() }.apply { background=shape(if(filter.tag==null) green else surface,8); setTextColor(if(filter.tag==null) Color.WHITE else ink); minWidth=0; minimumWidth=0 }
-    categories.addView(all,LinearLayout.LayoutParams(-2,dp(44)).apply { rightMargin=dp(6) })
-    allTags.forEach { tag -> categories.addView(tagChip(tag,filter.tag==tag.id) { filter=filter.copy(tag=if(filter.tag==tag.id) null else tag.id); home() }.apply { contentDescription="標籤 ${tag.name} ${if(filter.tag==tag.id) "已選取" else "未選取"}" },LinearLayout.LayoutParams(-2,dp(44)).apply { rightMargin=dp(6) }) }
-    content.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; addView(categories) },LinearLayout.LayoutParams(-1,-2))
-    return allTags
+internal fun MainActivity.filterByTag(content: LinearLayout, tags: List<Tag>, render: () -> Unit) {
+    filter = filter.copy(tagIds = filter.tagIds.intersect(tags.map { it.id }))
+    val categories = row().apply { setPadding(0, dp(10), 0, dp(8)) }
+    fun chipLayout() = LinearLayout.LayoutParams(-2, dp(44)).apply { rightMargin = dp(6) }
+
+    val all = button("全部") {}.apply {
+        minWidth = 0
+        minimumWidth = 0
+    }
+    categories.addView(all, chipLayout())
+    val chips = tags.map { tag ->
+        val chip = tagChip(tag, tag.id in filter.tagIds) {}
+        categories.addView(chip, chipLayout())
+        tag to chip
+    }
+
+    fun updateAllChip() {
+        val selected = filter.tagIds.isEmpty()
+        all.isSelected = selected
+        all.background = shape(if (selected) green else surface, 8)
+        all.setTextColor(if (selected) Color.WHITE else ink)
+    }
+
+    updateAllChip()
+    all.setOnClickListener {
+        filter = filter.copy(tagIds = emptySet())
+        chips.forEach { (tag, chip) ->
+            if (chip.isSelected) styleTagChip(chip, tag, false)
+        }
+        updateAllChip()
+        render()
+    }
+    chips.forEach { (tag, chip) ->
+        chip.setOnClickListener {
+            filter = filter.toggleTag(tag.id)
+            styleTagChip(chip, tag, tag.id in filter.tagIds)
+            updateAllChip()
+            render()
+        }
+    }
+    content.addView(HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+        addView(categories)
+    }, LinearLayout.LayoutParams(-1, -2))
 }
 
-internal fun matchesTag(it: Stuff, f: Filter) = f.tag == null || f.tag in it.tags
+internal fun matchesTag(item: Stuff, filter: Filter) = item.tags.containsAll(filter.tagIds)

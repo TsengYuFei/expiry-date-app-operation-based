@@ -33,7 +33,16 @@ internal fun MainActivity.edit(item: Stuff?,draft: Bundle?=null) {
     section(body,"分類")
     val selected=(draft?.getLongArray("tags")?.toSet() ?: item?.tags ?: setOf(1L)).toMutableSet()
     val tagArea=column(); body.addView(tagArea)
-    fun drawTags() { tagArea.removeAllViews(); tagArea.addView(chips(store.tags(),selected) { if(!selected.add(it)) selected.remove(it); drawTags() }) }; drawTags()
+    fun drawTags() {
+        tagArea.removeAllViews()
+        tagArea.addView(chips(store.tags()) { tag ->
+            tagChip(tag, tag.id in selected) {
+                if (!selected.add(tag.id)) selected.remove(tag.id)
+                drawTags()
+            }
+        })
+    }
+    drawTags()
     section(body,"備註"); val note=field("備註",draft?.getString("note") ?: item?.note ?: "",true); body.addView(note)
     val enabled=itemReminderSwitch(body,item,draft)
     var days=draft?.getInt("days") ?: item?.days ?: store.setting("days").toInt()

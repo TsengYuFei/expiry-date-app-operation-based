@@ -36,7 +36,17 @@ class MainActivity : Activity() {
     private val dateRefresh=object: Runnable { override fun run() { if(page=="home" && shownDate!=Rules.today()) { shownDate=Rules.today(); home() }; handler.postDelayed(this,60000) } }
     override fun onCreate(state: Bundle?) {
         super.onCreate(state); store=Store(this)
-        if(state!=null) filter=Filter(state.getString("query", ""),state.getLong("tag",-1).takeIf { it>=0 },state.getInt("status"),state.getString("from"),state.getString("to"))
+        if (state != null) {
+            val tagIds = state.getLongArray("tagIds")?.toSet()
+                ?: setOfNotNull(state.getLong("tag", -1).takeIf { it >= 0 })
+            filter = Filter(
+                query = state.getString("query", ""),
+                tagIds = tagIds,
+                status = state.getInt("status"),
+                from = state.getString("from"),
+                to = state.getString("to")
+            )
+        }
         if(Build.VERSION.SDK_INT>=33) onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { navigateBack() }
         tagDraft=state?.getLongArray("tagDraft")
         home()
@@ -56,7 +66,19 @@ class MainActivity : Activity() {
     override fun onResume() { super.onResume(); Reminders.refresh(this); handler.postDelayed(dateRefresh,60000) }
     override fun onPause() { super.onPause(); handler.removeCallbacks(dateRefresh) }
     override fun onDestroy() { store.close(); super.onDestroy() }
-    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); if(page=="tags") tagDraft=tagOrder?.orderedIds?.toLongArray(); out.putLongArray("tagDraft",tagDraft); out.putString("query",filter.query); out.putLong("tag",filter.tag ?: -1); out.putInt("status",filter.status); out.putString("from",filter.from); out.putString("to",filter.to); out.putString("page",page); out.putLong("opened",opened); out.putBundle("draft",captureDraft?.invoke()) }
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        if (page == "tags") tagDraft = tagOrder?.orderedIds?.toLongArray()
+        out.putLongArray("tagDraft", tagDraft)
+        out.putString("query", filter.query)
+        out.putLongArray("tagIds", filter.tagIds.toLongArray())
+        out.putInt("status", filter.status)
+        out.putString("from", filter.from)
+        out.putString("to", filter.to)
+        out.putString("page", page)
+        out.putLong("opened", opened)
+        out.putBundle("draft", captureDraft?.invoke())
+    }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); openIntent(intent) }
     private fun openIntent(intent: Intent) { val id=intent.getLongExtra("item",0); if(id!=0L && store.items().any { it.id==id }) detail(id) }
     // API 33+ uses the native OnBackInvokedDispatcher registered above; this handles API 24–32.
@@ -133,17 +155,36 @@ class MainActivity : Activity() {
     internal fun saveAction(block: ()->Unit) { attempt { block(); Reminders.refresh(this) } }
     private fun tagText(tag: Tag)=tag.name
     internal fun tagChip(tag: Tag,selected: Boolean=false,action: ()->Unit): Button = button(tag.name,action).apply {
+        styleTagChip(this, tag, selected)
+        accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.isCheckable = true
+                info.isChecked = host.isSelected
+            }
+        }
+    }
+    internal fun styleTagChip(chip: Button, tag: Tag, selected: Boolean) = chip.apply {
         val foreground=if(selected) Color.WHITE else ink
         setTextColor(foreground); textSize=12f; isSelected=selected
         setCompoundDrawablesRelativeWithIntrinsicBounds(glyph(tag.icon,if(selected) Color.WHITE else tag.color,16),null,glyph(if(selected) "check" else "plus",foreground,15),null); compoundDrawablePadding=dp(6)
         background=shape(if(selected) green else paper,12,if(selected) green else border)
         minHeight=dp(48); minimumHeight=dp(48); setPadding(dp(10),dp(7),dp(10),dp(7)); minWidth=0; minimumWidth=0
         contentDescription="標籤 ${tag.name} ${if(selected) "已選取" else "未選取"}"
-        accessibilityDelegate=object: View.AccessibilityDelegate() { override fun onInitializeAccessibilityNodeInfo(host: View,info: android.view.accessibility.AccessibilityNodeInfo) { super.onInitializeAccessibilityNodeInfo(host,info); info.isCheckable=true; info.isChecked=selected } }
     }
-    internal fun chips(tags: List<Tag>,selected: Set<Long>,change: (Long)->Unit): LinearLayout {
+    internal fun chips(tags: List<Tag>, createChip: (Tag) -> Button): LinearLayout {
         val wrap=column()
-        tags.chunked(2).forEach { group -> val r=row(); group.forEach { t -> r.addView(tagChip(t,t.id in selected) { change(t.id) },LinearLayout.LayoutParams(0,-2,1f).apply { setMargins(0,dp(4),dp(6),dp(4)) }) }; if(group.size<2) r.addView(View(this),LinearLayout.LayoutParams(0,1,(2-group.size).toFloat())); wrap.addView(r) }; return wrap
+        tags.chunked(2).forEach { group ->
+            val row = row()
+            group.forEach { tag ->
+                row.addView(createChip(tag), LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    setMargins(0, dp(4), dp(6), dp(4))
+                })
+            }
+            if (group.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            wrap.addView(row)
+        }
+        return wrap
     }
     @Deprecated("Platform Activity result compatibility")
     override fun onActivityResult(requestCode: Int,resultCode: Int,data: Intent?) {

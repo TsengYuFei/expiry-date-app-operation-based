@@ -27,13 +27,8 @@ internal fun MainActivity.home() {
     val searchRow=row()
     val search=field("搜尋名稱或備註",filter.query).apply { textSize=14f; setPadding(dp(12),dp(10),dp(12),dp(10)); background=shape(paper,14,border); minHeight=dp(48); setCompoundDrawablesRelativeWithIntrinsicBounds(glyph("search",green,18),null,null,null); compoundDrawablePadding=dp(8) }
     searchRow.addView(search,LinearLayout.LayoutParams(0,dp(48),1f).apply { rightMargin=dp(6) }); searchRow.addView(iconButton("calendar","日期篩選",green) { dateFilter() }); content.addView(searchRow)
-    val allTags=filterByTag(content)
-    filterByStatus(content)
-    val cards=column()
-    if(filter.from!=null || filter.to!=null) cards.addView(text("${filter.from?.let(Rules::roc) ?: "不限"} — ${filter.to?.let(Rules::roc) ?: "不限"}",11f).apply { setTextColor(muted) })
-    val list=column(); cards.addView(list)
-    content.addView(cards)
-    root.addView(homeScroll,LinearLayout.LayoutParams(-1,0,1f))
+    val allTags = store.tags()
+    val list = column()
     fun render() {
         list.removeAllViews(); val items=Rules.filter(store.items(),filter)
         if(items.isEmpty()) { list.addView(ImageView(this).apply { setImageResource(R.drawable.illustration_garden); importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO },LinearLayout.LayoutParams(-1,dp(120))); list.addView(text("這裡空空的QQ",14f).apply { setTextColor(muted); gravity=Gravity.CENTER }) }
@@ -65,6 +60,13 @@ internal fun MainActivity.home() {
             entry.addView(actions); list.addView(entry,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
         }
     }
+    filterByTag(content, allTags, ::render)
+    filterByStatus(content)
+    val cards=column()
+    if(filter.from!=null || filter.to!=null) cards.addView(text("${filter.from?.let(Rules::roc) ?: "不限"} — ${filter.to?.let(Rules::roc) ?: "不限"}",11f).apply { setTextColor(muted) })
+    cards.addView(list)
+    content.addView(cards)
+    root.addView(homeScroll,LinearLayout.LayoutParams(-1,0,1f))
     searchByText(search,::render)
     val nav=row().apply { setPadding(0,dp(8),0,0); gravity=Gravity.CENTER }
     nav.addView(button("新增物品") { edit(null) }.apply { setTextColor(Color.WHITE); background=shape(green,14); setCompoundDrawablesRelativeWithIntrinsicBounds(glyph("plus",Color.WHITE,20),null,null,null); compoundDrawablePadding=dp(8) },LinearLayout.LayoutParams(-1,dp(48))); root.addView(nav)

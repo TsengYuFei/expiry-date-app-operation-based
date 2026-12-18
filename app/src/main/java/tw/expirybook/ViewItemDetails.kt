@@ -2,7 +2,6 @@ package tw.expirybook
 
 import android.graphics.Typeface
 import android.view.Gravity
-import android.view.ViewGroup
 import android.widget.LinearLayout
 
 internal fun MainActivity.detail(id: Long) {
@@ -17,7 +16,18 @@ internal fun MainActivity.detail(id: Long) {
     stamp.addView(text(date[2],48f).apply { typeface=Typeface.create("serif",Typeface.NORMAL); gravity=Gravity.CENTER })
     portrait.addView(stamp,LinearLayout.LayoutParams(dp(104),-2).apply { rightMargin=dp(20) })
     val title=column(); title.addView(text(item.name,27f,false)); title.addView(text(Rules.expiryText(item.expiry),13f).apply { setTextColor(if(days<0) rust else muted) }); portrait.addView(title,LinearLayout.LayoutParams(0,-2,1f)); body.addView(portrait)
-    body.addView(chips(tags,emptySet()) {}.apply { for(i in 0 until childCount) { val r=getChildAt(i) as ViewGroup; for(j in 0 until r.childCount) { r.getChildAt(j).isClickable=false; r.getChildAt(j).isFocusable=false } } })
+    body.addView(chips(tags) { tag ->
+        button(tag.name) {
+            filter = filter.withOnlyTag(tag.id)
+            home()
+        }.apply {
+            styleTagChip(this, tag, false)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(
+                glyph(tag.icon, tag.color, 16), null, glyph("search", ink, 15), null
+            )
+            contentDescription = "搜尋標籤 ${tag.name}"
+        }
+    })
     spacer(body,24); rule(body)
     val state=row(); state.addView(text("狀態",12f).apply { setTextColor(muted) },LinearLayout.LayoutParams(0,-2,1f)); state.addView(text(Rules.statuses[item.status],15f)); body.addView(state)
     val created=row(); created.addView(text("建立日期",12f).apply { setTextColor(muted) },LinearLayout.LayoutParams(0,-2,1f)); created.addView(text(Rules.roc(item.created),15f)); body.addView(created)
