@@ -45,6 +45,7 @@ class MainActivity : Activity() {
             when(state.getString("page")) {
                 "detail" -> detail(id)
                 "edit" -> edit(store.items().find { it.id==id },state.getBundle("draft"))
+                "duplicate" -> edit(store.items().find { it.id==id },state.getBundle("draft"),duplicate=true)
                 "settings" -> settingsMenu()
                 "notifications" -> notifications(state.getBundle("draft"))
                 "tags" -> tagsPage()
@@ -63,7 +64,7 @@ class MainActivity : Activity() {
     @android.annotation.SuppressLint("GestureBackNavigation")
     @Deprecated("Platform back compatibility") override fun onBackPressed() { navigateBack() }
     internal fun navigateBack() {
-        when(page) { "home" -> finish(); "edit" -> confirm("放棄尚未儲存的修改？") { if(opened==0L) home() else detail(opened) }; "tags" -> leaveTags(); "notifications" -> settingsMenu(); "tagEdit" -> confirm("放棄尚未儲存的修改？") { tagsPage() }; else -> home() }
+        when(page) { "home" -> finish(); "edit", "duplicate" -> confirm("放棄尚未儲存的修改？") { if(opened==0L) home() else detail(opened) }; "tags" -> leaveTags(); "notifications" -> settingsMenu(); "tagEdit" -> confirm("放棄尚未儲存的修改？") { tagsPage() }; else -> home() }
     }
     internal fun dp(n: Int)=(n*resources.displayMetrics.density).toInt()
     internal fun text(value: String,size: Float=16f,bold: Boolean=false)=TextView(this).apply { text=value; textSize=size; setTextColor(ink); typeface=Typeface.create(if(bold) "sans-serif-medium" else "sans-serif",Typeface.NORMAL); setPadding(0,dp(5),0,dp(5)); includeFontPadding=false }

@@ -8,7 +8,9 @@ import android.widget.LinearLayout
 internal fun MainActivity.detail(id: Long) {
     val item=store.items().find { it.id==id } ?: return home(); opened=id
     val body=start("detail","物品資訊")
-    headerBar.addView(iconButton("edit","編輯",muted) { edit(item) }); headerBar.addView(iconButton("trash","刪除",rust) { deleteItem(item) })
+    headerBar.addView(iconButton("edit","編輯",muted) { edit(item) })
+    headerBar.addView(iconButton("copy","複製",muted) { edit(item, duplicate=true) })
+    headerBar.addView(iconButton("trash","刪除",rust) { deleteItem(item) })
     val tags=store.tags().filter { it.id in item.tags }; val color=(tags.firstOrNull { it.id!=1L } ?: tags.firstOrNull())?.color ?: green
     val date=item.expiry.split('-'); val days=Rules.remaining(item.expiry)
     val portrait=row().apply { gravity=Gravity.CENTER_VERTICAL; setPadding(0,dp(20),0,dp(24)) }

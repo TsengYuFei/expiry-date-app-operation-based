@@ -22,14 +22,21 @@ internal fun MainActivity.pickDate(initial: String, done: (String)->Unit) {
     dialog.setContentView(box); dialog.show(); dialog.window?.apply { setBackgroundDrawable(shape(paper,32)); setGravity(Gravity.CENTER); setLayout(dp(minOf(360,resources.configuration.screenWidthDp-32)),-2); setDimAmount(.25f) }
 }
 
-internal fun MainActivity.edit(item: Stuff?,draft: Bundle?=null) {
+internal fun MainActivity.edit(item: Stuff?,draft: Bundle?=null,duplicate: Boolean=false) {
     opened=item?.id ?: 0
-    val body=start("edit",if(item==null) "新增物品" else "編輯物品") { navigateBack() }
+    val target=item?.takeUnless { duplicate }
+    val isNewItem=target==null
+    val body=start(if(duplicate) "duplicate" else "edit",if(isNewItem) "新增物品" else "編輯物品") { navigateBack() }
+    val status=draft?.takeIf { duplicate }?.getInt("status") ?: item?.status ?: 0
     section(body,"物品名稱"); val name=field("物品名稱",draft?.getString("name") ?: item?.name ?: "").apply { textSize=20f }; body.addView(name)
     var expiry=draft?.getString("expiry") ?: item?.expiry ?: Rules.today()
     section(body,"有效期限")
     val date=button(Rules.roc(expiry)) {}.apply { contentDescription="有效期限"; textSize=20f; background=shape(surface,8,border); setCompoundDrawablesRelativeWithIntrinsicBounds(glyph("calendar",ink,20),null,null,null); compoundDrawablePadding=dp(18); gravity=Gravity.CENTER_VERTICAL or Gravity.START; layoutParams=LinearLayout.LayoutParams(-1,dp(64)).apply { topMargin=dp(8); bottomMargin=dp(12) } }
     date.setOnClickListener { pickDate(expiry) { expiry=it; date.text=Rules.roc(it) } }; body.addView(date)
+    if(duplicate) body.addView(row().apply {
+        addView(text("狀態",12f).apply { setTextColor(muted) },LinearLayout.LayoutParams(0,-2,1f))
+        addView(text(Rules.statuses[status],15f))
+    })
     section(body,"分類")
     val selected=(draft?.getLongArray("tags")?.toSet() ?: item?.tags ?: setOf(1L)).toMutableSet()
     val tagArea=column(); body.addView(tagArea)
@@ -37,18 +44,33 @@ internal fun MainActivity.edit(item: Stuff?,draft: Bundle?=null) {
     section(body,"備註"); val note=field("備註",draft?.getString("note") ?: item?.note ?: "",true); body.addView(note)
     val enabled=itemReminderSwitch(body,item,draft)
     var days=draft?.getInt("days") ?: item?.days ?: store.setting("days").toInt()
-    // Time is immutable in an item form. Existing items retain their snapshot;
-    // a new item inherits the app default without exposing a time control.
-    val minute=item?.minute ?: draft?.getInt("minute") ?: store.setting("minute").toInt()
+    // The form retains the source reminder time when editing or duplicating an item.
+    val minute=target?.minute ?: draft?.getInt("minute") ?: item?.minute ?: store.setting("minute").toInt()
     val dates=offsetPicker(days) { days=it }; body.addView(dates)
     bindItemReminder(body,dates,enabled)
-    pinAction(if(item==null) "新增" else "儲存",if(item!=null) iconButton("trash","刪除",rust) { deleteItem(item) } else null) { saveAction {
+    val deleteAction=target?.let { original -> iconButton("trash","刪除",rust) { deleteItem(original) } }
+    pinAction(if(isNewItem) "新增" else "儲存",deleteAction) { saveAction {
         require(name.text.isNotBlank()) { "請輸入物品名稱" }
-        val next=Stuff(item?.id ?: 0,name.text.toString(),expiry,item?.created ?: Rules.today(),item?.status ?: 0,note.text.toString(),enabled.isChecked,days,minute,selected)
-        val id=store.save(next); toast(if(item==null) "成功新增物品" else "修改成功")
+        val next=Stuff(
+            id=target?.id ?: 0,
+            name=name.text.toString(),
+            expiry=expiry,
+            created=target?.created ?: Rules.today(),
+            status=status,
+            note=note.text.toString(),
+            reminder=enabled.isChecked,
+            days=days,
+            minute=minute,
+            tags=selected
+        )
+        val id=store.save(next); toast(if(isNewItem) "成功新增物品" else "修改成功")
         if(enabled.isChecked && store.enabled) requestNotifications(); detail(id)
     } }
-    captureDraft={ Bundle().apply { putString("name",name.text.toString()); putString("expiry",expiry); putString("note",note.text.toString()); putBoolean("reminder",enabled.isChecked); putInt("days",days); putInt("minute",minute); putLongArray("tags",selected.toLongArray()) } }
+    captureDraft={ Bundle().apply {
+        putString("name",name.text.toString()); putString("expiry",expiry); putString("note",note.text.toString())
+        putBoolean("reminder",enabled.isChecked); putInt("days",days); putInt("minute",minute)
+        putLongArray("tags",selected.toLongArray()); putInt("status",status)
+    } }
 }
 
 internal fun Store.saveItem(item: Stuff): Long {
