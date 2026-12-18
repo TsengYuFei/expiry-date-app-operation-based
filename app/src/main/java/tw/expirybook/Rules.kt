@@ -4,7 +4,9 @@ import java.util.Calendar
 import java.util.GregorianCalendar
 import java.util.TimeZone
 
-data class Tag(val id: Long, val name: String, val icon: String, val color: Int, val order: Int)
+data class Tag(val id: Long, val name: String, val icon: String, val color: Int) {
+    val isDefault get() = id == 1L
+}
 data class Stuff(val id: Long = 0, val name: String, val expiry: String, val created: String,
     val status: Int = 0, val note: String = "", val reminder: Boolean = false,
     val days: Int = 3, val minute: Int = 540, val tags: Set<Long> = setOf(1L), val delivered: String? = null)

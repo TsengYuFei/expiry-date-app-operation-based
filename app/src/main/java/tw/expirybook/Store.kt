@@ -19,7 +19,13 @@ class Store(context: Context, name: String = "expiry-book.db") : SQLiteOpenHelpe
     fun setting(key: String): String = readableDatabase.rawQuery("SELECT setting_value FROM Setting WHERE setting_key=?", arrayOf(key)).use { check(it.moveToFirst()); it.getString(0) }
     val enabled get() = setting("enabled").toBoolean()
     fun settings(enabled: Boolean, days: Int, minute: Int) = writeReminderDefaults(enabled,days,minute)
-    fun tags(): List<Tag> = readTags()
+    fun tags(): List<Tag> = readableDatabase.rawQuery("SELECT id,name,icon,color FROM Tag", null).use { cursor ->
+        buildList {
+            while (cursor.moveToNext()) {
+                add(Tag(cursor.getLong(0), cursor.getString(1), cursor.getString(2), cursor.getInt(3)))
+            }
+        }.sortedWith(TagNameOrder)
+    }
     fun items(): List<Stuff> = readItems()
     fun save(item: Stuff): Long = saveItem(item)
     fun status(id: Long, status: Int) = updateItemStatus(id,status)
@@ -27,6 +33,5 @@ class Store(context: Context, name: String = "expiry-book.db") : SQLiteOpenHelpe
     fun delivered(item: Stuff) = markReminderDelivered(item)
     fun saveTag(id: Long?, name: String, icon: String, color: Int) = writeTag(id,name,icon,color)
     fun deleteTag(id: Long) = removeTag(id)
-    fun reorder(ids: List<Long>) = writeTagOrder(ids)
     internal fun transaction(block: (SQLiteDatabase)->Unit) { val db=writableDatabase; db.beginTransaction(); try { block(db); db.setTransactionSuccessful() } finally { db.endTransaction() } }
 }

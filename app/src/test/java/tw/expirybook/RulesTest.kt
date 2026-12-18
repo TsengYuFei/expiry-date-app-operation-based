@@ -19,6 +19,23 @@ class RulesTest {
         assertEquals(25,TagStyles.colors.size); assertEquals(25,TagStyles.colors.map { it.second }.distinct().size)
         assertTrue(TagStyles.lightText(0xFF000000.toInt())); assertFalse(TagStyles.lightText(0xFFFFFFFF.toInt()))
     }
+    @Test fun tagsUseNameOrderAndKeepTheDefaultTagLast() {
+        val other = Tag(1L, "其他", "標籤", 0)
+        val food = Tag(2L, "food", "標籤", 0)
+        val cookie = Tag(3L, "餅乾", "標籤", 0)
+        val fridge = Tag(4L, "冰箱", "標籤", 0)
+
+        assertEquals(listOf(cookie, other), listOf(other, cookie).sortedWith(TagNameOrder))
+        assertEquals(listOf(food, fridge, cookie, other), listOf(other, cookie, food, fridge).sortedWith(TagNameOrder))
+
+        val candy = food.copy(name = "糖果")
+        assertEquals(listOf(fridge, candy, other), listOf(other, candy, fridge).sortedWith(TagNameOrder))
+    }
+    @Test fun tagNamesCompareStrokesAtEachPositionAndBreakTiesByCodePoint() {
+        val names = listOf("!冰", "2", "Food", "food", "z一", "z丁", "一", "一!", "一丁", "一二", "一𠀀", "一三", "一冰", "一餅", "丨", "𠀀")
+        val tags = names.reversed().mapIndexed { index, name -> Tag(index + 2L, name, "標籤", 0) }
+        assertEquals(names, tags.sortedWith(TagNameOrder).map { it.name })
+    }
     private val items=listOf(
         Stuff(1,"巧克力","2026-09-01","2026-01-01",note="我的",tags=setOf(2)),
         Stuff(2,"巧克力牛奶","2026-10-31","2026-01-01",tags=setOf(3)),
